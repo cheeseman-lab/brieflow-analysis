@@ -768,6 +768,7 @@ def _(mo):
     - `"second_obj_mode": "count"` counts spots per cell (`"foci_radius"`, `"foci_threshold"`) instead of measuring each one, for puncta and centrosomes.
     - `"threshold_method": "cell_median_mad"` with `"threshold_k"` (default 5) cuts at the in-cell median plus k robust standard deviations, which holds up when a perturbation removes the objects.
     - `"from"` builds an object from objects listed before it (no `"channel"`): `{"overlap": [a, b]}` where they overlap, `{"touching": [a, b]}` the whole `a` objects that overlap or border a `b`, or `{"parent_minus": [a, b]}` each parent without them, e.g. nucleoplasm minus foci as a baseline.
+    - `"from": {"custom": [a, b]}` with `"function": my_objects` builds the object with your own function, for rules the three above do not cover (the list may be empty). Define `my_objects(image, parents, sources)` in the cell below: `image` is `(channel, height, width)` in `CHANNEL_NAMES` order, `parents` is the parent label mask, `sources` maps each listed name to its label mask, and it returns a label mask (0 = background, one integer per object). Only the function source travels to the workflow, so it must define or import every name it uses. Size filters do not apply to it.
     """)
     return
 
@@ -928,7 +929,8 @@ def _(
         elif SECOND_OBJ_METHOD == 'threshold':
             second_obj_config.update({'threshold_smoothing_scale': THRESHOLD_SMOOTHING_SCALE, 'threshold_method': THRESHOLD_METHOD, 'use_morphological_opening': USE_MORPHOLOGICAL_OPENING, 'opening_disk_radius': OPENING_DISK_RADIUS, 'fill_holes': FILL_HOLES, 'declump_method': DECLUMP_METHOD, 'declump_mode': DECLUMP_MODE, 'suppress_local_maxima': SUPPRESS_LOCAL_MAXIMA, 'maxima_reduction_factor': MAXIMA_REDUCTION_FACTOR, 'use_shape_refinement': USE_SHAPE_REFINEMENT, 'proportion_threshold': PROPORTION_THRESHOLD})
         if SECOND_OBJS:
-            second_obj_config['second_objs'] = {_name: {**({'second_obj_channel_index': channel_names.index(_spec['channel'])} if 'channel' in _spec else {}), **{_k: _v for _k, _v in _spec.items() if _k != 'channel'}} for _name, _spec in SECOND_OBJS.items()}
+            from lib.phenotype.custom_features import register_custom_object as _register
+            second_obj_config['second_objs'] = {_name: {**({'second_obj_channel_index': channel_names.index(_spec['channel'])} if 'channel' in _spec else {}), **{_k: _register(_v) if _k == 'function' else _v for _k, _v in _spec.items() if _k != 'channel'}} for _name, _spec in SECOND_OBJS.items()}
     return (second_obj_config,)
 
 
@@ -1107,7 +1109,7 @@ def _(
         }
         _all_masks = {}
         for _name, _params in _get_params(second_obj_config).items():
-            # derived objects (from: overlap / touching / parent_minus) are built from earlier objects
+            # derived objects (from: overlap / touching / parent_minus / custom) are built from earlier objects
             _masks, _table, _ = _segment(
                 image=aligned_image,
                 cell_masks=cells if cells is not None else nuclei,
