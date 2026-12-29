@@ -51,7 +51,6 @@ def params_paths():
 def _():
     from pathlib import Path
     import json
-    import os
     import re
     import warnings
 
@@ -96,7 +95,6 @@ def _():
         json,
         load_parquet_subset,
         merge_bootstrap_with_genes,
-        os,
         pd,
         plot_phate_leiden_clusters,
         plot_resolution_comparison,
@@ -951,7 +949,7 @@ def _():
         write_screen_contexts = None
         mozzarellm_import_error = _err
         print(f"mozzarellm support not available: {_err}")
-        print("Reinstall brieflow dependencies from brieflow/ with: uv pip install -r pyproject.toml")
+        print("Reinstall brieflow dependencies from brieflow/ with: uv pip install -e .")
     return (
         cluster_table_from_h5ad,
         expand_mozzarellm_selection,
