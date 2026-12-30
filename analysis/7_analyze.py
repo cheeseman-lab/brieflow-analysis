@@ -51,7 +51,6 @@ def params_paths():
 def _():
     from pathlib import Path
     import json
-    import os
     import re
     import warnings
 
@@ -96,7 +95,6 @@ def _():
         json,
         load_parquet_subset,
         merge_bootstrap_with_genes,
-        os,
         pd,
         plot_phate_leiden_clusters,
         plot_resolution_comparison,
@@ -804,12 +802,6 @@ def _(mo):
 
     ### Prerequisites
 
-    Install the mozzarellm extra in your Brieflow environment, from the `brieflow/` submodule:
-
-    ```bash
-    uv pip install -e ".[mozzarellm]"
-    ```
-
     Set up the API key for your model's provider in a `.env` file in the analysis directory:
 
     ```bash
@@ -929,12 +921,11 @@ def params_mozzarellm_selection():
 
 @app.cell
 def _():
-    # the mozzarellm adapter only imports if the brieflow mozzarellm extra is installed
+    # keep the rest of 7_analyze usable if an older environment lacks mozzarellm
     try:
         from dotenv import load_dotenv
 
         from lib.mozzarellm.annotate_clusters import (
-            PROVIDER_KEY_ENV,
             cluster_table_from_h5ad,
             run_mozzarellm,
         )
@@ -949,7 +940,6 @@ def _():
         load_dotenv()
         mozzarellm_import_error = None
     except ImportError as _err:
-        PROVIDER_KEY_ENV = {}
         cluster_table_from_h5ad = None
         expand_mozzarellm_selection = None
         panel_tier_clusterings = None
@@ -959,9 +949,8 @@ def _():
         write_screen_contexts = None
         mozzarellm_import_error = _err
         print(f"mozzarellm support not available: {_err}")
-        print('Install it from the brieflow/ submodule with: uv pip install -e ".[mozzarellm]"')
+        print("Reinstall brieflow dependencies from brieflow/ with: uv pip install -e .")
     return (
-        PROVIDER_KEY_ENV,
         cluster_table_from_h5ad,
         expand_mozzarellm_selection,
         mozzarellm_import_error,
@@ -1221,13 +1210,14 @@ def _(mo):
     mo.md(r"""
     ### Dry run: what the selection costs
 
-    Assembles every prompt for every selected clustering and prices the input side, without calling the model. mozzarellm still builds its client to price the prompts, so the provider's API key has to be in `.env` even though no request is made.
+    Assembles every prompt for every selected clustering and prices the input side, without calling the model or requiring an API key in `.env`.
     """)
     return
 
 
 @app.cell
 def _(
+    CONTROL_KEY,
     MOZZARELLM_FDR_THRESHOLD,
     MOZZARELLM_INCLUDE_FEATURES,
     MOZZARELLM_INCLUDE_STRENGTH,
@@ -1239,7 +1229,6 @@ def _(
     MOZZARELLM_RUN_NAME,
     MOZZARELLM_SCREEN_NAME,
     MOZZARELLM_SOURCE,
-    PROVIDER_KEY_ENV,
     Path,
     ROOT_FP,
     SPLIT_BY_COMPARTMENT,
@@ -1249,27 +1238,14 @@ def _(
     mo,
     mozzarellm_combos,
     mozzarellm_import_error,
-    os,
     pd,
     run_mozzarellm,
 ):
-    _key_var = next(
-        (
-            env_var
-            for prefix, env_var in PROVIDER_KEY_ENV.items()
-            if str(MOZZARELLM_MODEL).lower().startswith(prefix)
-        ),
-        "ANTHROPIC_API_KEY",
-    )
-
     _estimates = []
     if mozzarellm_import_error is not None:
         print("mozzarellm support not available - see the cell above")
     elif mozzarellm_combos.empty:
         print("No clusterings selected - nothing to price")
-    elif not os.environ.get(_key_var):
-        print(f"{_key_var} is not set, and the dry run still builds a {MOZZARELLM_MODEL} client")
-        print("Add the key to a .env file in this directory to price the run")
     else:
         for _combo_row in mozzarellm_combos.to_dict("records"):
             _cluster_base = add_compartment_path(
@@ -1309,6 +1285,7 @@ def _(
                     max_tokens=MOZZARELLM_MAX_TOKENS,
                     screen_name=MOZZARELLM_SCREEN_NAME,
                     run_name=MOZZARELLM_RUN_NAME,
+                    control_prefix=CONTROL_KEY,
                     dry_run=True,
                 )
             except Exception as _err:

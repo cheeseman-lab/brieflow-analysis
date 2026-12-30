@@ -362,6 +362,7 @@ def _(
     else:
         sbs_test_image_paths = expand(
             PREPROCESS_FP
+            / "images"
             / "sbs"
             / get_filename(
                 {
